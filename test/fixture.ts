@@ -6,13 +6,10 @@ import { openDb, migrate } from "../src/db/index.js";
 import { buildApp } from "../src/app.js";
 import { ownerPrincipal } from "../src/modules/principal.js";
 import { randomUUID } from "node:crypto";
-import {
-  createTestSigner,
-  TEST_PUBLISHABLE_KEY,
-} from "../src/lib/clerk-gate/test-signer.js";
+import { createTestSigner } from "../src/lib/dkz-gate/test-signer.js";
 export const password = "Nbd-Test-Secret-2026";
 export const OWNER = "user_owner";
-// Clerk-shaped session tokens signed with a throwaway key: no network, no real instance.
+// dkz-auth session tokens signed with a throwaway key: no network, no real instance.
 const signer = createTestSigner();
 export const momentInput = (changes: Record<string, unknown> = {}) => ({
   clientRequestId: randomUUID(),
@@ -39,8 +36,7 @@ export async function fixture(
         clientHosts: ["127.0.0.1"],
         redirectHosts: ["127.0.0.1"],
         publicDir: join(dir, "absent"),
-        clerk: {
-          publishableKey: TEST_PUBLISHABLE_KEY,
+        auth: {
           jwtKey: signer.jwtKey,
           ownerUserId: OWNER,
         },
@@ -60,13 +56,13 @@ export async function fixture(
     }),
     token = issued.secret as string,
     agent = s.access.authenticate(token);
-  // A Clerk __session cookie; by default the owner, both factors just verified.
+  // A dkz-auth __dkz_session cookie; by default the owner, password just verified.
   const origin = config.publicOrigin;
-  const clerkCookie = (claims: Record<string, unknown> = {}) => {
+  const authCookie = (claims: Record<string, unknown> = {}) => {
     const seconds = Math.floor(Date.now() / 1000);
-    return `__session=${signer.token({ sub: OWNER, azp: origin, iat: seconds, nbf: seconds - 5, exp: seconds + 3600, fva: [0, 0], ...claims })}`;
+    return `__dkz_session=${signer.token({ sub: OWNER, azp: origin, iat: seconds, nbf: seconds - 5, exp: seconds + 3600, auth_time: seconds, ...claims })}`;
   };
-  const cookie = clerkCookie();
+  const cookie = authCookie();
   if (options.listen)
     config.publicOrigin = await app.listen({ host: "127.0.0.1", port: 0 });
   const api = (
@@ -92,7 +88,7 @@ export async function fixture(
     agent,
     token,
     cookie,
-    clerkCookie,
+    authCookie,
     signer,
     api,
     setNow: (value: number) => {

@@ -22,10 +22,21 @@ export async function registerApi(app: FastifyInstance, s: Services) {
         req.headers["x-nbd-request"] !== "1"
       )
         fail(403, "REQUEST_HEADER_REQUIRED", "请提供 X-NBD-Request: 1");
-      // Signed in with the shared dkz12345 Clerk account (the __session cookie).
+      // Signed in with the shared dkz12345 account (Bearer token or __dkz_session cookie).
       const access = await s.owner.check(req.headers);
-      if (access.ok) (req as any).owner = access.user;
-      else (req as any).ownerAccess = access.access;
+      if (access.ok) {
+        (req as any).owner = access.user;
+        const bearer = req.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
+        if (bearer) {
+          reply.setCookie("__dkz_session", bearer, {
+            path: "/",
+            httpOnly: true,
+            secure: s.config.secureCookie,
+            sameSite: "lax",
+            maxAge: 300,
+          });
+        }
+      } else (req as any).ownerAccess = access.access;
     });
     const handlers: Record<
       string,

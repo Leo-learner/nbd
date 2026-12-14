@@ -27,10 +27,9 @@ declare module "fastify" {
     services: Services;
   }
 }
-// clerk-js (headless, for the shared dkz12345 account) loads from our Clerk Frontend API and
-// pulls in Clerk Protect from *.protect.clerk.com, as Clerk's CSP guide lists.
+// Shared dkz12345 unified SSO talks directly to accounts.dkz12345.com; zero third-party scripts.
 const csp =
-  "default-src 'self'; script-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://clerk.dkz12345.com https://*.protect.clerk.com:*; frame-src 'self' https://*.protect.clerk.com; worker-src 'self' blob:; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://accounts.dkz12345.com; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 export async function buildApp(
   config: Config,
   deps: { db?: Db; fetcher?: typeof fetch } = {},
@@ -79,7 +78,7 @@ export async function buildApp(
       servers: [{ url: config.publicOrigin }],
       components: {
         securitySchemes: {
-          cookieAuth: { type: "apiKey", in: "cookie", name: "__session" },
+          cookieAuth: { type: "apiKey", in: "cookie", name: "__dkz_session" },
         },
       },
     },
@@ -363,7 +362,7 @@ export async function buildApp(
         )
           throw new OAuthError("invalid_request", "Invalid Origin", 403);
         const body = req.body as Row;
-        // The Clerk token lives about a minute and nothing refreshes it on this
+        // The session JWT is short-lived and nothing refreshes it on this
         // page, so a slow click comes back through the app and then here again.
         const access = await s.owner.check(req.headers);
         if (!access.ok) {

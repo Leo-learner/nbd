@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, momentInput, password, OWNER } from "./fixture.js";
-import { createTestSigner } from "../src/lib/clerk-gate/test-signer.js";
+import { createTestSigner } from "../src/lib/dkz-gate/test-signer.js";
 import { DAY } from "../src/time.js";
 import { apiContract } from "../src/contract.js";
 test("44 个 REST 路由均注册；未登录时机密端点拒绝访问", async () => {
@@ -88,7 +88,7 @@ test("请求头、恶意 Origin、未知字段、注册入口和 API 404", async
     await f.close();
   }
 });
-test("统一账号会话：只认主人、新鲜的两步验证和本站签发的令牌", async () => {
+test("统一账号会话：只认主人、新鲜的密码验证和本站签发的令牌", async () => {
   const f = await fixture();
   try {
     const seconds = Math.floor(Date.now() / 1000);
@@ -104,23 +104,23 @@ test("统一账号会话：只认主人、新鲜的两步验证和本站签发�
     assert.equal((await me(f.cookie)).user.username, "leo");
     for (const [why, cookie] of [
       ["no cookie", ""],
-      ["expired", f.clerkCookie({ iat: seconds - 600, nbf: seconds - 600, exp: seconds - 300 })],
-      ["minted for another site", f.clerkCookie({ azp: "https://games.dkz12345.com" })],
-      ["another issuer", f.clerkCookie({ iss: "https://clerk.example.com" })],
-      ["foreign key", `__session=${createTestSigner().token({ sub: OWNER, azp: f.config.publicOrigin, fva: [0, 0] })}`],
+      ["expired", f.authCookie({ iat: seconds - 600, nbf: seconds - 600, exp: seconds - 300 })],
+      ["minted for another site", f.authCookie({ azp: "https://games.dkz12345.com" })],
+      ["another issuer", f.authCookie({ iss: "https://accounts.example.com" })],
+      ["foreign key", `__dkz_session=${createTestSigner().token({ sub: OWNER, azp: f.config.publicOrigin, auth_time: seconds })}`],
     ]) {
       assert.equal((await me(cookie!)).access, "signed-out", why);
       assert.equal((await list(cookie!)).error.code, "UNAUTHENTICATED", why);
     }
-    const stranger = f.clerkCookie({ sub: "user_someone_else" });
+    const stranger = f.authCookie({ sub: "user_someone_else" });
     assert.deepEqual(await me(stranger), { user: null, access: "not-owner" });
     assert.equal((await list(stranger)).error.code, "NOT_OWNER");
-    for (const fva of [[61, 0], [0, 61], [0, -1]]) {
-      const stale = f.clerkCookie({ fva });
-      assert.deepEqual(await me(stale), { user: null, access: "reauth-required" }, String(fva));
-      assert.equal((await list(stale)).error.code, "REAUTH_REQUIRED", String(fva));
+    for (const auth_time of [seconds - 61 * 60, seconds - 3601, 0]) {
+      const stale = f.authCookie({ auth_time });
+      assert.deepEqual(await me(stale), { user: null, access: "reauth-required" }, String(auth_time));
+      assert.equal((await list(stale)).error.code, "REAUTH_REQUIRED", String(auth_time));
     }
-    assert.equal((await list(f.clerkCookie({ fva: [59, 59] }))).items.length, 0);
+    assert.equal((await list(f.authCookie({ auth_time: seconds - 59 * 60 }))).items.length, 0);
     for (const [method, url] of [
       ["POST", "/auth/login"],
       ["POST", "/auth/logout"],
@@ -442,7 +442,7 @@ test("密钥签发不再要密码、撤销，以及 settings/export/audit", asyn
           "POST",
           "/agent-keys",
           { label: "测试", scopes: ["write"] },
-          { cookie: f.clerkCookie({ fva: [90, 90] }) },
+          { cookie: f.authCookie({ auth_time: Math.floor(Date.now() / 1000) - 90 * 60 }) },
         )
       ).json().error.code,
       "REAUTH_REQUIRED",

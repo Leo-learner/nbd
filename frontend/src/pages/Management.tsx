@@ -1,4 +1,4 @@
-import { accountPageUrl, signOut } from "../vendor/clerk-boot.js";
+import { accountPageUrl, signOutUnified } from "../api";
 import {
   Children,
   cloneElement,
@@ -1721,7 +1721,7 @@ export function SettingsPage() {
       "这是 dkz12345 的统一账号，退出后其他网站也会一起退出。",
       false,
     );
-    if (accepted) await signOut(window.location.origin + "/");
+    if (accepted) await signOutUnified(window.location.origin + "/");
   }
   async function downloadExport() {
     await mutation.run(async () => {
@@ -1834,8 +1834,8 @@ export function SettingsPage() {
             <div>
               <h2>账号与安全</h2>
               <p>
-                用 dkz12345 统一账号登录。密码、两步验证和已登录的设备都在统一账号页管理；NBD
-                要求一小时内验证过两步验证。
+                用 dkz12345 统一账号登录。密码和已登录的设备都在统一账号页管理；NBD
+                要求一小时内完成过密码登录验证。
               </p>
             </div>
             <div className="management-row-actions">

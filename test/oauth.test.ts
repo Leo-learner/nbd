@@ -24,7 +24,7 @@ async function oauthFixture() {
     clientId = origin + "/client.json",
     redirectUri = origin + "/callback",
     resource = f.config.publicOrigin + "/mcp";
-  // Signed in as the owner unless a test passes another Clerk cookie ("" = none).
+  // Signed in as the owner unless a test passes another session cookie ("" = none).
   const begin = async (extra: Record<string, string> = {}, cookie = f.cookie) =>
     f.app.inject({
       headers: cookie ? { cookie } : {},
@@ -378,9 +378,9 @@ test("没有有效统一账号会话时，授权页和提交都绕回 /login 再
     const seconds = Math.floor(Date.now() / 1000);
     for (const cookie of [
       "",
-      f.clerkCookie({ sub: "user_someone_else" }),
-      f.clerkCookie({ fva: [61, 0] }),
-      f.clerkCookie({ iat: seconds - 600, nbf: seconds - 600, exp: seconds - 300 }),
+      f.authCookie({ sub: "user_someone_else" }),
+      f.authCookie({ auth_time: seconds - 61 * 60 }),
+      f.authCookie({ iat: seconds - 600, nbf: seconds - 600, exp: seconds - 300 }),
     ]) {
       const r = await f.begin({}, cookie);
       assert.equal(r.statusCode, 303, cookie);

@@ -1,6 +1,34 @@
 import type { operations } from "../../sdk/generated";
 import { ApiError } from "./errors";
+import {
+  bootDkzAuth,
+  DEFAULT_AUTH_URL,
+  type DkzAuthClient,
+} from "./vendor/dkz-boot.js";
 export { ApiError } from "./errors";
+
+let authClientPromise: Promise<DkzAuthClient> | null = null;
+export function getAuthClient(): Promise<DkzAuthClient> {
+  if (!authClientPromise) {
+    authClientPromise = bootDkzAuth().catch((err) => {
+      authClientPromise = null;
+      throw err;
+    });
+  }
+  return authClientPromise;
+}
+export function accountPageUrl(): string {
+  return `${DEFAULT_AUTH_URL}/account`;
+}
+export async function signOutUnified(returnTo = location.origin + "/"): Promise<void> {
+  const client = await getAuthClient().catch(() => null);
+  if (client) {
+    await client.signOut(returnTo);
+  } else {
+    location.assign(`${DEFAULT_AUTH_URL}/login?redirect_url=${encodeURIComponent(returnTo)}`);
+  }
+}
+
 export type ResponseOf<K extends keyof operations> = operations[K] extends {
   responses: { 200: { content: { "application/json": infer R } } };
 }
@@ -18,6 +46,8 @@ export async function api<T>(
   headers: Record<string, string> = {},
   retried = false,
 ): Promise<T> {
+  const client = await getAuthClient().catch(() => null);
+  const token = client ? await client.getToken().catch(() => null) : null;
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
@@ -25,6 +55,7 @@ export async function api<T>(
       credentials: "same-origin",
       cache: "no-store",
       headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(method === "GET" ? {} : { "X-NBD-Request": "1" }),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         ...headers,

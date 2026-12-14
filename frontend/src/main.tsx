@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { api, ApiError, type Meta, type User, type ResponseOf } from "./api";
+import {
+  api,
+  ApiError,
+  getAuthClient,
+  signOutUnified,
+  type Meta,
+  type User,
+  type ResponseOf,
+} from "./api";
 import {
   Context,
   Button,
@@ -11,13 +19,7 @@ import {
   ErrorState,
   type UIContext,
 } from "./shared";
-import {
-  accountPageUrl,
-  loadClerk,
-  requireSignIn,
-  signOut,
-  type ClerkLike,
-} from "./vendor/clerk-boot.js";
+import { type DkzAuthClient } from "./vendor/dkz-boot.js";
 import {
   Timeline,
   MomentPage,
@@ -79,31 +81,25 @@ function safeNext(value: string | null) {
 // why NBD is not open yet and offers the one action that fixes it.
 function Gate({
   access,
-  noSecondFactor = false,
+  onReauth,
 }: {
   access: Exclude<Access, "owner">;
-  noSecondFactor?: boolean;
+  onReauth: () => void;
 }) {
-  // Without a second factor on the account, signing in again can never pass the
-  // owner policy, so point at the account settings instead of looping.
-  const setup = access === "reauth-required" && noSecondFactor;
-  const copy = setup
-    ? {
-        title: "先开启两步验证",
-        body: "NBD 要求每次登录都经过两步验证，但这个统一账号还没有设置。请在账号设置的「安全」里添加身份验证器 App（或通行密钥），然后回到这里重新登录。",
-        action: "已开启，重新登录",
-      }
-    : access === "reauth-required"
+  const copy =
+    access === "reauth-required"
       ? {
           title: "需要重新验证身份",
-          body: "为了保护私人记录，NBD 要求一小时内完成登录和两步验证。点下面的按钮会退出统一账号，重新登录后自动回到这里。",
+          body: "为了保护私人记录，NBD 要求一小时内完成过密码验证。点下面的按钮重新确认密码后会自动回到这里。",
           action: "重新验证",
+          run: onReauth,
         }
       : access === "not-owner"
         ? {
             title: "这个账号不能进入 NBD",
             body: "这是一个只给主人用的私人网站。如果你是主人，请换成你的账号登录。",
             action: "换一个账号",
+            run: () => signOutUnified(location.href),
           }
         : null;
   return (
@@ -135,19 +131,9 @@ function Gate({
             <>
               <h1>{copy.title}</h1>
               <p>{copy.body}</p>
-              {setup && (
-                <a
-                  className="button button-primary"
-                  href={accountPageUrl()}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  打开账号设置
-                </a>
-              )}
               <Button
-                tone={setup ? "secondary" : "primary"}
-                onClick={() => void signOut(location.href)}
+                tone="primary"
+                onClick={() => void copy.run()}
               >
                 {copy.action}
               </Button>
@@ -188,19 +174,18 @@ function App() {
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const clerk = useRef<ClerkLike | null>(null);
+  const auth = useRef<DkzAuthClient | null>(null);
   const load = useCallback(async () => {
     setStartupError(undefined);
     try {
-      // Loading clerk-js also refreshes this site's short-lived __session cookie.
-      clerk.current ??= await loadClerk().catch(() => null);
+      auth.current ??= await getAuthClient().catch(() => null);
       let me = await api<Me>("GET", "/auth/me");
-      if (me.access === "signed-out" && clerk.current?.session) {
-        await clerk.current.session.getToken({ skipCache: true });
+      if (me.access === "signed-out" && auth.current?.user) {
+        await auth.current.getToken(true);
         me = await api<Me>("GET", "/auth/me");
       }
       setMeta(await api<Meta>("GET", "/meta"));
-      if (me.access === "signed-out" && !clerk.current)
+      if (me.access === "signed-out" && !auth.current)
         throw new ApiError(
           0,
           "NETWORK_ERROR",
@@ -208,7 +193,8 @@ function App() {
         );
       setUser(me.user);
       setAccess(me.access);
-      if (me.access === "signed-out") await requireSignIn(location.href);
+      if (me.access === "signed-out" && auth.current)
+        auth.current.signIn(location.href);
     } catch (e) {
       setStartupError(e);
     }
@@ -328,17 +314,14 @@ function App() {
       else perform(safeNext(next), true);
     }
   }, [user, route, perform]);
-  // Follow sign-in and sign-out on other tabs and other dkz12345 sites.
+  // Follow sign-in and sign-out when returning to this tab.
   useEffect(() => {
-    if (!meta || !clerk.current) return;
-    let seen = clerk.current.user?.id ?? null;
-    return clerk.current.addListener(({ user: next }) => {
-      const id = next?.id ?? null;
-      if (id !== seen) {
-        seen = id;
-        void load();
-      }
-    });
+    if (!meta) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [meta, load]);
   const notify: UIContext["notify"] = (message, action) => {
     clearTimeout(toastTimer.current);
@@ -387,7 +370,7 @@ function App() {
     return (
       <Gate
         access={access === "owner" || !access ? "signed-out" : access}
-        noSecondFactor={clerk.current?.user?.twoFactorEnabled === false}
+        onReauth={() => auth.current?.reauth(location.href)}
       />
     );
   const path = route.split("?")[0],
@@ -437,7 +420,7 @@ function App() {
         "这是 dkz12345 的统一账号，退出后其他网站也会一起退出。",
       )
     )
-      await signOut(location.origin + "/");
+      await signOutUnified(location.origin + "/");
   };
   const nav = (
     <>

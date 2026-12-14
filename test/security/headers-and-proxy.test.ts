@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fixture } from "../fixture.js";
 import { createConfig } from "../../src/config.js";
 import { openDb, migrate } from "../../src/db/index.js";
 import { buildApp } from "../../src/app.js";
+import { createTestSigner } from "../../src/lib/dkz-gate/test-signer.js";
 
 test("production responses keep explicit security headers and a restrictive CSP", async () => {
   const dir = await mkdtemp(join(tmpdir(), "nbd-security-"));
@@ -22,13 +22,9 @@ test("production responses keep explicit security headers and a restrictive CSP"
         dataDir: dir,
         publicDir: join(dir, "absent"),
         logger: false,
-        // Production refuses to start without the shared Clerk sign-in settings.
-        clerk: {
-          publishableKey: "pk_live_Y2xlcmsuZGt6MTIzNDUuY29tJA",
-          jwtKey: readFileSync(
-            new URL("../../deploy/clerk-dkz12345.pub", import.meta.url),
-            "utf8",
-          ),
+        // Production refuses to start without the shared dkz-auth sign-in settings.
+        auth: {
+          jwtKey: createTestSigner().jwtKey,
           ownerUserId: "user_owner",
         },
       },
@@ -47,13 +43,10 @@ test("production responses keep explicit security headers and a restrictive CSP"
     assert.equal(response.headers["x-frame-options"], "DENY");
     const csp = String(response.headers["content-security-policy"]);
     assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /script-src 'self';/);
     assert.match(
       csp,
-      /script-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com;/,
-    );
-    assert.match(
-      csp,
-      /connect-src 'self' https:\/\/clerk\.dkz12345\.com https:\/\/\*\.protect\.clerk\.com:\*;/,
+      /connect-src 'self' https:\/\/accounts\.dkz12345\.com;/,
     );
     assert.match(csp, /frame-ancestors 'none'/);
     assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
