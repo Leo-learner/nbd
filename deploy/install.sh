@@ -73,11 +73,11 @@ if [[ ! -d $release ]]; then
   (cd "$release" && runuser -u nbd -- node --input-type=module -e 'import Database from "better-sqlite3"; import argon2 from "argon2";const db=new Database(":memory:");db.exec("CREATE VIRTUAL TABLE t USING fts5(text,tokenize=trigram)");db.close();await argon2.hash("native-module-check");')
   chown -R root:root "$release"
 fi
+if [[ -n $previous ]]; then (cd "$previous" && runuser -u nbd -- node --env-file=/etc/nbd.env dist/scripts/admin.js backup); fi
 install -m 644 "$release/deploy/nginx-logformat.conf" /etc/nginx/conf.d/nbd-logformat.conf
 install -m 640 -o root -g nbd "$release/deploy/nbd.env" /etc/nbd.env
 # Server-only settings kept out of the public repository (OWNER_USER_ID).
 if [[ -f /etc/nbd.local.env ]]; then cat /etc/nbd.local.env >> /etc/nbd.env; fi
-if [[ -n $previous ]]; then (cd "$previous" && runuser -u nbd -- node --env-file=/etc/nbd.env dist/scripts/admin.js backup); fi
 systemctl stop nbd 2>/dev/null || true
 (cd "$release" && runuser -u nbd -- node --env-file=/etc/nbd.env dist/scripts/admin.js migrate)
 install -m 644 "$release/deploy/nbd.service" /etc/systemd/system/nbd.service
