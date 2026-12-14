@@ -10,6 +10,7 @@ import {
   type ResponseOf,
 } from "./api";
 import {
+  AuroraStage,
   Context,
   Button,
   Logo,
@@ -17,8 +18,10 @@ import {
   Modal,
   Loading,
   ErrorState,
+  ThemeSwitcher,
   type UIContext,
 } from "./shared";
+import { initTheme } from "./theme";
 import { type DkzAuthClient } from "./vendor/dkz-boot.js";
 import {
   Timeline,
@@ -36,6 +39,8 @@ import {
 } from "./pages/Management";
 import { InsightsPage } from "./pages/Insights";
 import "./styles.css";
+
+initTheme();
 
 const groups = [
   [
@@ -103,8 +108,13 @@ function Gate({
           }
         : null;
   return (
-    <div className="login-layout">
-      <section className="login-art" aria-hidden="true">
+    <>
+      <AuroraStage />
+      <div className="login-layout">
+        <div className="gate-theme-slot">
+          <ThemeSwitcher align="right" />
+        </div>
+        <section className="login-art" aria-hidden="true">
         <svg className="login-ripples" viewBox="0 0 400 400">
           {[180, 150, 120, 90, 60, 25].map((r, i) => (
             <circle
@@ -148,7 +158,8 @@ function Gate({
           </p>
         </div>
       </main>
-    </div>
+      </div>
+    </>
   );
 }
 function App() {
@@ -354,17 +365,29 @@ function App() {
   };
   if (startupError)
     return (
-      <main className="page-main">
-        <Logo />
-        <ErrorState error={startupError} retry={() => void load()} />
-      </main>
+      <>
+        <AuroraStage />
+        <main className="page-main boot-main">
+          <div className="boot-head">
+            <Logo />
+            <ThemeSwitcher align="right" />
+          </div>
+          <ErrorState error={startupError} retry={() => void load()} />
+        </main>
+      </>
     );
   if (user === undefined || !meta)
     return (
-      <main className="page-main">
-        <Logo />
-        <Loading />
-      </main>
+      <>
+        <AuroraStage />
+        <main className="page-main boot-main">
+          <div className="boot-head">
+            <Logo />
+            <ThemeSwitcher align="right" />
+          </div>
+          <Loading />
+        </main>
+      </>
     );
   if (user === null)
     return (
@@ -422,11 +445,14 @@ function App() {
     )
       await signOutUnified(location.origin + "/");
   };
-  const nav = (
+  const renderNav = (showTheme: boolean) => (
     <>
-      <a href="/" aria-label="NBD 首页">
-        <Logo />
-      </a>
+      <div className="sidebar-head">
+        <a href="/" aria-label="NBD 首页" className="sidebar-brand-link">
+          <Logo />
+        </a>
+        {showTheme && <ThemeSwitcher align="left" />}
+      </div>
       {groups.map((group, i) => (
         <div className="nav-group" key={i}>
           {i > 0 && <p className="nav-label">{i === 1 ? "整理" : "账号"}</p>}
@@ -476,10 +502,11 @@ function App() {
         report,
       }}
     >
+      <AuroraStage />
       <div className={`app-shell ${focus ? "focus-shell" : ""}`}>
         {!focus && (
-          <nav className="sidebar" aria-label="主导航">
-            {nav}
+          <nav className="sidebar lg-panel" aria-label="主导航">
+            {renderNav(true)}
           </nav>
         )}
         {!focus && (
@@ -495,7 +522,8 @@ function App() {
                 {current}
               </span>
             )}
-            <div>
+            <div className="mobile-actions">
+              <ThemeSwitcher align="right" />
               <Button
                 tone="quiet"
                 aria-label="搜索"
@@ -534,7 +562,7 @@ function App() {
       {menu && (
         <Modal title="菜单" onClose={() => setMenu(false)}>
           <nav className="mobile-menu" aria-label="手机主导航">
-            {nav}
+            {renderNav(false)}
           </nav>
           <Button onClick={() => setMenu(false)}>关闭菜单</Button>
         </Modal>

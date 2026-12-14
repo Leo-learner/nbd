@@ -10,6 +10,7 @@ import {
   type ButtonHTMLAttributes,
 } from "react";
 import { api, ApiError, type Meta, type User } from "./api";
+import { useTheme, type ThemeMode } from "./theme";
 export interface UIContext {
   meta: Meta;
   user: User;
@@ -106,6 +107,9 @@ export function Icon({ name }: { name: string }) {
     back: "M19 12H5m6-6l-6 6 6 6",
     plus: "M12 5v14M5 12h14",
     copy: "M8 8h12v13H8zM16 8V3H3v13h5",
+    sun: "M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7",
+    moon: "M19.5 14.5A7.5 7.5 0 019.5 4.5a7.5 7.5 0 1010 10z",
+    system: "M4 5h16a1.5 1.5 0 011.5 1.5v9A1.5 1.5 0 0120 17H4a1.5 1.5 0 01-1.5-1.5v-9A1.5 1.5 0 014 5zM8.5 20h7M12 17v3",
   };
   return (
     <svg
@@ -121,6 +125,85 @@ export function Icon({ name }: { name: string }) {
     >
       <path d={paths[name] ?? paths.timeline} />
     </svg>
+  );
+}
+export function AuroraStage() {
+  return (
+    <div className="aurora-stage" aria-hidden="true">
+      <div className="aurora-blob blob-1" />
+      <div className="aurora-blob blob-2" />
+      <div className="aurora-blob blob-3" />
+      <div className="aurora-blob blob-4" />
+    </div>
+  );
+}
+const THEME_OPTIONS: readonly [ThemeMode, string][] = [
+  ["light", "亮色（默认）"],
+  ["dark", "深色"],
+  ["system", "跟随系统"],
+];
+export function ThemeSwitcher({
+  align = "right",
+}: {
+  align?: "left" | "right";
+}) {
+  const { theme, setTheme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+  const iconName =
+    theme === "dark" ? "moon" : theme === "system" ? "system" : "sun";
+  return (
+    <div className="theme-switcher" ref={wrapRef}>
+      <button
+        type="button"
+        className="glass-icon theme-trigger"
+        aria-label="外观模式"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="外观模式"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name={iconName} />
+      </button>
+      {open && (
+        <div
+          className={`popover-menu lg-panel theme-popover theme-popover-${align}`}
+          role="menu"
+          aria-label="外观模式"
+        >
+          {THEME_OPTIONS.map(([mode, text]) => (
+            <button
+              key={mode}
+              type="button"
+              role="menuitemradio"
+              aria-checked={theme === mode}
+              className={`menu-item ${theme === mode ? "active" : ""}`}
+              onClick={() => {
+                setTheme(mode);
+                setOpen(false);
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 export function Button({
